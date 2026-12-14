@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExamDesk - Review</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .wrap { max-width: 760px; margin: 0 auto; padding: 24px 16px 80px; }
+  .back { display: inline-block; margin-bottom: 14px; color: var(--muted); text-decoration: none; font-size: 14px; }
+  .back:hover { color: var(--brand-dark); }
+  .summary { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .ring { flex: none; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; }
+  .ring span { width: 70px; height: 70px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+  .summary h1 { font-size: 26px; margin: 0 0 4px; }
+  .note { background: #fff8e6; border: 1px solid #f6e2a6; color: #7a5b00; border-radius: 12px; padding: 12px 14px; font-size: 14px; margin: 14px 0; }
+
+  .qcard { margin: 14px 0; }
+  .qhead { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+  .qnum { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--soft); color: var(--brand-dark); }
+  .qnum.good { background: #dcfce7; color: #166534; }
+  .qnum.bad { background: #fee2e2; color: #991b1b; }
+  .qtext { font-weight: 600; font-size: 16px; }
+  .verdict { margin-left: auto; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .verdict.good { color: #166534; }
+  .verdict.bad { color: #b91c1c; }
+
+  .opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; margin: 7px 0; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; }
+  .opt .tag { font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .opt.right { background: #ecfdf3; border-color: #86d9a6; }
+  .opt.right .tag { color: #166534; }
+  .opt.wrong { background: #fef2f2; border-color: #f1a3a3; }
+  .opt.wrong .tag { color: #b91c1c; }
+  .opt.picked { border-color: var(--brand); background: var(--soft); }
+  .opt.picked .tag { color: var(--brand-dark); }
+  .skipped { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .explain { background: var(--soft); border-radius: 12px; padding: 12px 14px; margin-top: 10px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="mark">E</span>ExamDesk</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <a class="back" href="/student.html">&larr; Back to my dashboard</a>
+  <div id="content"><p class="muted">Loading...</p></div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+
+  async function load() {
+    const attemptId = new URLSearchParams(location.search).get("attempt");
+    const box = $("content");
+    if (!attemptId) { location.href = "/student.html"; return; }
+
+    const r = await fetch("/attempts/" + attemptId + "/review");
+    if (r.status === 401) { location.href = "/"; return; }
+    const d = await r.json();
+    box.replaceChildren();
+    if (!r.ok) { box.append(el("div", d.error || "Couldn't load this review", "card err")); return; }
+
+    // summary
+    const pct = d.totalMarks ? Math.round((d.score / d.totalMarks) * 100) : 0;
+    const top = el("div", undefined, "card summary");
+    const ring = el("div", undefined, "ring");
+    ring.style.background = "conic-gradient(" +
+      getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() +
+      " " + pct * 3.6 + "deg, #e5e9f2 0)";
+    ring.append(el("span", pct + "%"));
+    const text = el("div");
+    text.append(el("h1", d.title));
+    const right = d.questions.filter((q) => q.isCorrect).length;
+    text.append(el("div", "Score " + d.score + " / " + d.totalMarks + " \u00B7 " + right + " of " + d.questions.length + " questions correct", "muted"));
+    top.append(ring, text);
+    box.append(top);
+
+    if (!d.revealKey) {
+      box.append(el("div",
+        "The correct answers will be shown after this exam closes on " +
+        new Date(d.closesAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) +
+        ". For now you can see which questions you got right.", "note"));
+    }
+
+    // questions
+    d.questions.forEach((q, i) => {
+      const card = el("div", undefined, "card qcard");
+      const head = el("div", undefined, "qhead");
+      head.append(el("div", String(i + 1), "qnum " + (q.isCorrect ? "good" : "bad")));
+      head.append(el("div", q.text, "qtext"));
+      head.append(el("div", q.isCorrect ? "Correct  +" + q.earned : "Wrong  0/" + q.marks,
+        "verdict " + (q.isCorrect ? "good" : "bad")));
+      card.append(head);
+
+      for (const o of q.options) {
+        const row = el("div", undefined, "opt");
+        row.append(el("span", o.text));
+        let tag = "";
+        if (d.revealKey) {
+          if (o.isCorrect) { row.classList.add("right"); tag = o.chosen ? "Your answer \u2713" : "Correct answer"; }
+          else if (o.chosen) { row.classList.add("wrong"); tag = "Your answer \u2717"; }
+        } else if (o.chosen) {
+          row.classList.add("picked");
+          tag = "Your answer";
+        }
+        if (tag) row.append(el("span", tag, "tag"));
+        card.append(row);
+      }
+      if (q.explanation) {
+        const ex = el("div", undefined, "explain");
+        ex.append(el("strong", "Explanation: "), q.explanation);
+        card.append(ex);
+      }
+      if (!q.answered) card.append(el("div", "You didn't answer this one.", "skipped"));
+      box.append(card);
+    });
+  }
+  load();
+</script>
+</body>
+</html>

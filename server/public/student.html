@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExamDesk - Student</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .banner { background: var(--soft); border: 1px solid #d9e5ff; border-radius: 22px; padding: 28px 28px 24px; margin-top: 4px; }
+  .banner h1 { font-size: 30px; margin: 0 0 4px; }
+  .banner p { margin: 0; color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .stat .num { font-size: 26px; font-weight: 800; line-height: 1.1; color: var(--brand-dark); }
+  .stat .lab { font-size: 13px; color: var(--muted); }
+
+  .join-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: space-between; padding: 16px 20px; }
+  .join-card strong { font-size: 16px; }
+  .join-form { display: flex; gap: 10px; align-items: center; }
+  .join-form input { width: 170px; text-transform: uppercase; letter-spacing: 2px; font-weight: 700; }
+  .join-msg { margin: 0; font-size: 14px; flex-basis: 100%; min-height: 0; }
+  .join-msg:empty { display: none; }
+
+  .section-head { display: flex; align-items: baseline; gap: 10px; margin: 36px 0 6px; }
+  .section-head h2 { margin: 0; font-size: 21px; }
+  .count { background: var(--soft); color: var(--brand-dark); font-weight: 700; font-size: 13px; padding: 2px 10px; border-radius: 20px; }
+
+  .exam { display: flex; align-items: center; gap: 16px; margin: 12px 0; padding: 18px 20px; }
+  .icon-box { flex: none; width: 50px; height: 50px; border-radius: 14px; display: grid; place-items: center; font-size: 23px; background: var(--soft); }
+  .exam.live .icon-box { background: #dcfce7; }
+  .exam.wait .icon-box { background: #fef3c7; }
+  .exam .info { flex: 1; min-width: 0; }
+  .exam h3 { font-size: 17px; margin: 0 0 4px; }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .pill { font-size: 12.5px; background: #f3f5f9; color: var(--muted); padding: 3px 10px; border-radius: 20px; }
+  .chip-live { background: #dcfce7; color: #166534; }
+  .chip-wait { background: #fef3c7; color: #92400e; }
+  .chip-done { background: #eee; color: #555; }
+  .chip-prog { background: #dbeafe; color: #1e40af; }
+
+  .result { display: flex; align-items: center; gap: 18px; margin: 12px 0; padding: 16px 20px; }
+  .result.clickable { cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s; }
+  .result.clickable:hover { border-color: var(--brand); box-shadow: 0 6px 18px rgba(37, 99, 235, 0.10); }
+  .ring { flex: none; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center; }
+  .ring span { width: 50px; height: 50px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+  .ring.hidden { background: #e8ebf3; }
+  .result .info { flex: 1; min-width: 0; }
+  .result h3 { font-size: 17px; margin: 0 0 2px; }
+  .score-line { font-weight: 700; }
+  .view { color: var(--brand-dark); font-weight: 700; font-size: 14px; white-space: nowrap; }
+
+  .courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 12px; }
+  .course { display: flex; align-items: center; gap: 12px; margin: 0; padding: 16px; font-weight: 700; }
+  .avatar { flex: none; width: 42px; height: 42px; border-radius: 12px; color: #fff; display: grid; place-items: center; font-size: 18px; font-weight: 800; }
+
+  .empty { text-align: center; color: var(--muted); padding: 28px; border: 2px dashed var(--line); border-radius: 18px; margin-top: 12px; background: #fff; }
+  .empty .big { font-size: 30px; display: block; margin-bottom: 4px; }
+
+  html { scroll-behavior: smooth; }
+  .stat { cursor: pointer; transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s; }
+  .stat:hover { transform: translateY(-2px); border-color: var(--brand); box-shadow: 0 6px 16px rgba(37, 99, 235, 0.12); }
+  .section-head { scroll-margin-top: 20px; }
+  .flash { animation: flash 1.4s ease; border-radius: 18px; }
+  @keyframes flash {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+    30% { box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25); }
+  }
+
+  @media (max-width: 600px) {
+    .stats { grid-template-columns: 1fr; }
+    .exam { flex-wrap: wrap; }
+    .banner h1 { font-size: 25px; }
+  }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="mark">E</span>ExamDesk</a>
+    <div><span class="who" id="who"></span> &nbsp; <button class="btn" onclick="logout()" style="padding:8px 14px;font-size:14px">Log out</button></div>
+  </div>
+</div>
+
+<div class="container">
+  <div class="banner">
+    <h1 id="hello">Hi there</h1>
+    <p>Here's what's on your plate today.</p>
+    <div class="stats">
+            <div class="stat" onclick="jump('exams')"><div class="num" id="sOpen">0</div><div class="lab">Exams open now</div></div>
+      <div class="stat" onclick="jump('results')"><div class="num" id="sDone">0</div><div class="lab">Exams completed</div></div>
+      <div class="stat" onclick="jump('courses')"><div class="num" id="sCourses">0</div><div class="lab">Courses joined</div></div>
+    </div>
+  </div>
+
+  <div class="card join-card">
+    <strong>&#127903;&#65039; Got a join code from your teacher?</strong>
+    <div class="join-form">
+      <input type="text" id="code" placeholder="CODE" maxlength="10">
+      <button class="btn btn-primary" onclick="joinCourse()">Join</button>
+    </div>
+    <p class="msg join-msg" id="joinMsg"></p>
+  </div>
+
+  <div class="section-head" id="examsHead"><h2>Your exams</h2><span class="count" id="examCount">0</span></div>
+  <div id="exams"></div>
+  <p class="msg err" id="examMsg"></p>
+
+  <div class="section-head" id="resultsHead"><h2>Your results</h2><span class="count" id="resultCount">0</span></div>
+  <div id="results"></div>
+
+  <div class="section-head" id="coursesHead"><h2>Your courses</h2><span class="count" id="courseCount">0</span></div>
+  <div class="courses" id="courses"></div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  async function api(url, options) {
+    const res = await fetch(url, options);
+    if (res.status === 401) { location.href = "/"; throw new Error("Not logged in"); }
+    return { ok: res.ok, data: await res.json() };
+  }
+  async function logout() { await fetch("/auth/logout", { method: "POST" }); location.href = "/"; }
+
+  const COLORS = ["#2563eb", "#0d9488", "#d97706", "#16a34a", "#0891b2", "#ea580c"];
+  const BRAND = getComputedStyle(document.documentElement).getPropertyValue("--brand").trim() || "#2563eb";
+
+  function windowState(x) {
+    const now = Date.now();
+    if (now < new Date(x.opensAt).getTime()) return "wait";
+    if (now >= new Date(x.closesAt).getTime()) return "done";
+    return "live";
+  }
+  function pill(text) { return el("span", text, "pill"); }
+
+  function jump(name) {
+    $(name + "Head").scrollIntoView({ behavior: "smooth", block: "start" });
+    const box = $(name);
+    box.classList.remove("flash");
+    void box.offsetWidth;
+    box.classList.add("flash");
+  }
+
+  async function loadMe() {
+    const { data } = await api("/auth/me");
+    if (data.role !== "STUDENT") { location.href = "/"; return; }
+    $("who").textContent = data.email;
+    $("hello").textContent = "Hi, " + data.name.split(" ")[0] + " \uD83D\uDC4B";
+  }
+
+  async function loadAll() {
+    const [courses, exams, mine] = await Promise.all([
+      api("/courses"), api("/exams"), api("/attempts/mine"),
+    ]);
+    renderCourses(courses.data);
+    renderExams(exams.data, mine.data);
+    renderResults(mine.data);
+    const finished = mine.data.filter((a) => a.status !== "IN_PROGRESS");
+    const finishedIds = new Set(finished.map((a) => a.examId));
+    $("sCourses").textContent = courses.data.length;
+    $("sDone").textContent = finished.length;
+    $("sOpen").textContent = exams.data.filter((x) => windowState(x) === "live" && !finishedIds.has(x.id)).length;
+  }
+
+  function renderCourses(list) {
+    const box = $("courses");
+    box.replaceChildren();
+    $("courseCount").textContent = list.length;
+    if (list.length === 0) {
+      const e = el("div", undefined, "empty");
+      e.append(el("span", "\uD83D\uDCDA", "big"), "You haven't joined a course yet.");
+      e.style.gridColumn = "1 / -1";
+      box.append(e);
+    }
+    list.forEach((c, i) => {
+      const card = el("div", undefined, "card course");
+      const av = el("div", c.name.trim().charAt(0).toUpperCase(), "avatar");
+      av.style.background = COLORS[i % COLORS.length];
+      card.append(av, el("span", c.name));
+      box.append(card);
+    });
+  }
+
+  function renderExams(exams, mine) {
+    const byExam = new Map(mine.map((a) => [a.examId, a]));
+    const todo = exams.filter((x) => {
+      const a = byExam.get(x.id);
+      return !(a && a.status !== "IN_PROGRESS");
+    });
+    const box = $("exams");
+    box.replaceChildren();
+    $("examCount").textContent = todo.length;
+    if (todo.length === 0) {
+      const e = el("div", undefined, "empty");
+      e.append(el("span", "\uD83C\uDF89", "big"), "Nothing to do right now. New exams will show up here.");
+      box.append(e);
+    }
+    for (const x of todo) {
+      const a = byExam.get(x.id);
+      const state = windowState(x);
+      const card = el("div", undefined, "card exam " + state);
+      card.append(el("div", state === "live" ? "\uD83D\uDCDD" : state === "wait" ? "\u23F3" : "\uD83D\uDD12", "icon-box"));
+
+      const info = el("div", undefined, "info");
+      const title = el("h3", x.title + " ");
+      if (a) title.append(el("span", "In progress", "chip chip-prog"));
+      else title.append(el("span", { live: "Open now", wait: "Not open yet", done: "Closed" }[state], "chip chip-" + state));
+      info.append(title);
+      const meta = el("div", undefined, "meta");
+      meta.append(pill(x.course.name), pill(x.durationMinutes + " min"),
+        pill((state === "wait" ? "Opens " : "Closes ") +
+          new Date(state === "wait" ? x.opensAt : x.closesAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })));
+      info.append(meta);
+      card.append(info);
+
+      const btn = el("button", a ? "Continue" : state === "live" ? "Start exam" : "Closed", "btn btn-primary");
+      btn.disabled = state === "wait" || (state === "done" && !a);
+      btn.onclick = () => startExam(x.id);
+      card.append(btn);
+      box.append(card);
+    }
+  }
+
+  function renderResults(mine) {
+    const finished = mine.filter((a) => a.status !== "IN_PROGRESS");
+    const box = $("results");
+    box.replaceChildren();
+    $("resultCount").textContent = finished.length;
+    if (finished.length === 0) {
+      const e = el("div", undefined, "empty");
+      e.append(el("span", "\uD83D\uDCCA", "big"), "Your results will appear here after you finish an exam.");
+      box.append(e);
+    }
+    for (const a of finished) {
+      const card = el("div", undefined, "card result");
+      const ring = el("div", undefined, "ring");
+      const inner = el("span");
+      if (a.scoreVisible && a.totalMarks) {
+        const pct = Math.round((a.score / a.totalMarks) * 100);
+        ring.style.background = "conic-gradient(" + BRAND + " " + pct * 3.6 + "deg, #e5e9f2 0)";
+        inner.textContent = pct + "%";
+      } else {
+        ring.classList.add("hidden");
+        inner.textContent = "\uD83D\uDD12";
+      }
+      ring.append(inner);
+
+      const info = el("div", undefined, "info");
+      info.append(el("h3", a.title));
+      info.append(el("div", a.course + " \u00B7 " +
+        (a.submittedAt ? new Date(a.submittedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : ""), "muted"));
+      if (a.scoreVisible) info.append(el("div", "Score: " + a.score + " / " + a.totalMarks, "score-line"));
+      else info.append(el("div", "Submitted. Your teacher hasn't released scores for this exam.", "muted"));
+      card.append(ring, info);
+
+      if (a.scoreVisible) {
+        card.classList.add("clickable");
+        card.append(el("span", "View answers \u2192", "view"));
+        card.onclick = () => { location.href = "/review.html?attempt=" + a.attemptId; };
+      } else if (a.status === "AUTO_SUBMITTED") {
+        card.append(el("span", "Auto-submitted", "chip chip-prog"));
+      }
+      box.append(card);
+    }
+  }
+
+  async function startExam(examId) {
+    $("examMsg").textContent = "";
+    const r = await api("/attempts/start/" + examId, { method: "POST" });
+    if (!r.ok) { $("examMsg").textContent = r.data.error || "Could not start"; return; }
+    location.href = "/exam.html?attempt=" + r.data.attemptId;
+  }
+
+  async function joinCourse() {
+    const joinCode = $("code").value.trim();
+    if (!joinCode) return;
+    const r = await api("/courses/join", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ joinCode }),
+    });
+    const msg = $("joinMsg");
+    if (!r.ok) { msg.className = "msg join-msg err"; msg.textContent = r.data.error || "Could not join"; return; }
+    msg.className = "msg join-msg ok";
+    msg.textContent = "You're in! Joined " + r.data.name + ".";
+    $("code").value = "";
+    loadAll();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && document.activeElement === $("code")) joinCourse();
+  });
+  loadMe().then(loadAll);
+</script>
+</body>
+</html>

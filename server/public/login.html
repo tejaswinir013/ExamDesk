@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExamDesk - Log in</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="mark">E</span>ExamDesk</a>
+  </div>
+</div>
+
+<div class="auth-wrap">
+  <div class="card">
+    <span class="chip" id="roleTag"></span>
+    <h2 id="heading" style="margin-top:10px"></h2>
+    <p class="muted" id="sub"></p>
+
+    <div id="nameBox" style="display:none">
+      <label class="field" for="name">Your name</label>
+      <input type="text" id="name" autocomplete="name">
+    </div>
+
+    <label class="field" for="email">Email</label>
+    <input type="email" id="email" autocomplete="email">
+
+    <label class="field" for="password">Password</label>
+    <input type="password" id="password">
+    <div class="muted" id="hint" style="display:none">At least 8 characters</div>
+
+    <p class="msg" id="msg"></p>
+    <button class="btn btn-primary btn-block" id="submitBtn" onclick="submitForm()"></button>
+
+    <p style="margin:16px 0 0; text-align:center">
+      <button class="linkbtn" id="toggle" onclick="toggleMode()"></button>
+    </p>
+  </div>
+  <p style="text-align:center"><a href="/" class="linkbtn">&larr; Back</a></p>
+</div>
+
+<script>
+  const params = new URLSearchParams(location.search);
+  const portal = params.get("role") === "teacher" ? "TEACHER" : "STUDENT";
+  const label = portal === "TEACHER" ? "teacher" : "student";
+  let mode = "login";
+  const $ = (id) => document.getElementById(id);
+
+  function render() {
+    $("roleTag").textContent = portal === "TEACHER" ? "Teacher" : "Student";
+    $("heading").textContent = mode === "login" ? "Welcome back" : "Let's get you set up";
+    $("sub").textContent = mode === "login"
+      ? "Log in to your " + label + " account."
+      : "Create your " + label + " account.";
+    $("submitBtn").textContent = mode === "login" ? "Log in" : "Create account";
+    $("nameBox").style.display = mode === "register" ? "block" : "none";
+    $("hint").style.display = mode === "register" ? "block" : "none";
+    $("toggle").textContent = mode === "login" ? "New here? Create an account" : "Already have an account? Log in";
+    $("msg").textContent = "";
+  }
+
+  function toggleMode() { mode = mode === "login" ? "register" : "login"; render(); }
+
+  function fail(text) { $("msg").className = "msg err"; $("msg").textContent = text; }
+
+  async function submitForm() {
+    $("msg").textContent = "";
+    const body = { email: $("email").value.trim(), password: $("password").value };
+    if (mode === "register") { body.name = $("name").value.trim(); body.role = portal; }
+    const res = await fetch("/auth/" + mode, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) return fail(data.error || "Something went wrong");
+
+    if (data.role !== portal) {
+      await fetch("/auth/logout", { method: "POST" });
+      const other = data.role === "TEACHER" ? "teacher" : "student";
+      return fail("That's a " + other + " account. Head back and pick the " + other + " option.");
+    }
+    location.href = portal === "TEACHER" ? "/teacher.html" : "/student.html";
+  }
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter") submitForm(); });
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExamDesk - Exam</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 90px; }
+  #bar {
+    position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,0.96);
+    border-bottom: 1px solid var(--line); backdrop-filter: blur(6px);
+  }
+  .bar-in { max-width: 760px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 14px; }
+  #title { font-weight: 800; }
+  #status { font-size: 13px; flex: 1; text-align: center; }
+  #timer {
+    font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums;
+    background: var(--soft); color: var(--brand-dark); padding: 6px 14px; border-radius: 20px;
+  }
+  #timer.low { background: #fee2e2; color: var(--err); }
+  .progress { height: 4px; background: var(--line); }
+  #progressFill { height: 100%; width: 0; background: var(--brand); transition: width 0.25s; }
+
+  #nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 6px; }
+  .dot {
+    width: 36px; height: 36px; border-radius: 10px; border: 1px solid var(--line);
+    background: #fff; font-weight: 700; cursor: pointer; color: var(--muted); font-family: inherit;
+  }
+  .dot.done { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+  .q { scroll-margin-top: 90px; }
+  .qhead { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+  .qnum {
+    flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--soft);
+    color: var(--brand-dark); display: grid; place-items: center; font-weight: 800; font-size: 14px;
+  }
+  .qtext { font-size: 17px; font-weight: 600; }
+  .opt {
+    display: flex; align-items: center; gap: 12px; padding: 13px 14px; margin: 8px 0;
+    border: 1.5px solid var(--line); border-radius: 12px; cursor: pointer; background: #fff;
+  }
+  .opt:hover { border-color: #bcd0ff; background: #f8faff; }
+  .opt:has(input:checked) { border-color: var(--brand); background: var(--soft); }
+  .opt input { accent-color: var(--brand); width: 18px; height: 18px; margin: 0; }
+
+  .submit-row { text-align: center; margin-top: 24px; }
+  #done { text-align: center; margin: 90px auto; max-width: 420px; }
+  #done .big { font-size: 56px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div class="bar-in">
+    <span id="title">Exam</span>
+    <span id="status" class="muted"></span>
+    <span id="timer">--:--</span>
+  </div>
+  <div class="progress"><div id="progressFill"></div></div>
+</div>
+
+<div class="wrap">
+  <div id="nav"></div>
+  <div id="questions"></div>
+  <div class="submit-row">
+    <p class="muted" id="answeredText"></p>
+    <button class="btn btn-primary" id="submitBtn" onclick="submitExam()">Submit exam</button>
+  </div>
+
+  <div id="done" class="card" style="display:none">
+    <div class="big" id="doneIcon"></div>
+    <h2 id="doneTitle"></h2>
+    <p class="muted" id="doneText"></p>
+    <a class="btn btn-primary" href="/student.html">Back to my dashboard</a>
+  </div>
+</div>
+
+<script>
+  const attemptId = new URLSearchParams(location.search).get("attempt");
+  const answers = {};       // questionId -> [optionIds]
+  const timers = {};        // questionId -> debounce timer
+  let questionList = [];
+  let seqCounter = 0;
+  let endAt = 0;
+  let finished = false;
+  let quiet = false;        // true while a dialog is open, so it isn't logged as a blur
+  let tickHandle = null;
+
+  const $ = (id) => document.getElementById(id);
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  function setStatus(text, cls) {
+    $("status").textContent = text;
+    $("status").className = cls || "muted";
+  }
+
+  // ---------- progress ----------
+  function updateProgress() {
+    const total = questionList.length;
+    let done = 0;
+    questionList.forEach((q, i) => {
+      const has = (answers[q.id] || []).length > 0;
+      if (has) done++;
+      const dot = $("dot" + i);
+      if (dot) dot.classList.toggle("done", has);
+    });
+    $("progressFill").style.width = total ? (done / total) * 100 + "%" : "0";
+    $("answeredText").textContent = done + " of " + total + " answered";
+  }
+
+  // ---------- timer (driven by the server's remaining seconds) ----------
+  function setRemaining(seconds) { endAt = performance.now() + seconds * 1000; }
+  function tick() {
+    if (finished) return;
+    const left = Math.max(0, Math.ceil((endAt - performance.now()) / 1000));
+    const m = String(Math.floor(left / 60)).padStart(2, "0");
+    const s = String(left % 60).padStart(2, "0");
+    $("timer").textContent = m + ":" + s;
+    $("timer").className = left <= 60 ? "low" : "";
+    if (left === 0) timeUp();
+  }
+  async function resync() {
+    if (finished) return;
+    try {
+      const r = await fetch("/attempts/" + attemptId);
+      if (!r.ok) return;
+      const d = await r.json();
+      if (d.status !== "IN_PROGRESS") return showDone(d.status);
+      setRemaining(d.remainingSeconds);
+    } catch (e) { /* keep counting locally */ }
+  }
+
+  // ---------- saving ----------
+  function onChange(q) {
+    answers[q.id] = [...document.querySelectorAll('[data-q="' + q.id + '"]:checked')].map((i) => i.value);
+    updateProgress();
+    setStatus("Saving...");
+    clearTimeout(timers[q.id]);
+    timers[q.id] = setTimeout(() => saveAnswer(q.id, 0), 400);
+  }
+
+  async function saveAnswer(questionId, attempt) {
+    if (finished) return;
+    const seq = ++seqCounter;
+    try {
+      const r = await fetch("/attempts/" + attemptId + "/answers/" + questionId, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seq, optionIds: answers[questionId] || [] }),
+      });
+      if (r.status === 409) { resync(); return; }
+      if (r.status >= 500) throw new Error("server");
+      if (r.status === 401) { location.href = "/"; return; }
+      setStatus("Saved", "ok");
+    } catch (e) {
+      const wait = Math.min(10000, 1000 * 2 ** attempt);
+      setStatus("Connection problem, retrying...", "err");
+      setTimeout(() => saveAnswer(questionId, attempt + 1), wait);
+    }
+  }
+
+  async function flushAll() {
+    for (const id of Object.keys(timers)) {
+      clearTimeout(timers[id]);
+      delete timers[id];
+      await saveAnswer(id, 0);
+    }
+  }
+
+  // ---------- submit / finish ----------
+  async function submitExam() {
+    if (finished) return;
+    quiet = true;
+    const sure = confirm("Submit your exam? You can't change answers afterwards.");
+    setTimeout(() => { quiet = false; }, 500);
+    if (!sure) return;
+
+    $("submitBtn").disabled = true;
+    await flushAll();
+    const r = await fetch("/attempts/" + attemptId + "/submit", { method: "POST" });
+    const d = await r.json();
+    if (!r.ok) { $("submitBtn").disabled = false; setStatus(d.error || "Could not submit", "err"); return; }
+    showDone(d.status);
+  }
+
+  async function timeUp() {
+    if (finished) return;
+    await flushAll();
+    const r = await fetch("/attempts/" + attemptId + "/submit", { method: "POST" });
+    const d = await r.json();
+    showDone(r.ok ? d.status : "SUBMITTED");
+  }
+
+  function showDone(status) {
+    finished = true;
+    clearInterval(tickHandle);
+    $("bar").style.display = "none";
+    $("nav").style.display = "none";
+    $("questions").style.display = "none";
+    document.querySelector(".submit-row").style.display = "none";
+    $("done").style.display = "block";
+    const auto = status === "AUTO_SUBMITTED";
+    $("doneIcon").textContent = auto ? "\u23F0" : "\uD83C\uDF89";
+    $("doneTitle").textContent = auto ? "Time's up!" : "All done!";
+    $("doneText").textContent = auto
+      ? "Your answers were saved and handed in automatically."
+      : "Your exam has been submitted.";
+  }
+
+  // ---------- proctoring events (best effort, never blocks the exam) ----------
+  function logEvent(type) {
+    if (finished || quiet) return;
+    fetch("/attempts/" + attemptId + "/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, occurredAt: new Date().toISOString() }),
+    }).catch(() => {});
+  }
+  document.addEventListener("visibilitychange", () =>
+    logEvent(document.hidden ? "TAB_HIDDEN" : "TAB_VISIBLE"));
+  window.addEventListener("blur", () => logEvent("WINDOW_BLUR"));
+  window.addEventListener("focus", () => logEvent("WINDOW_FOCUS"));
+  document.addEventListener("copy", () => logEvent("COPY"));
+  document.addEventListener("paste", () => logEvent("PASTE"));
+
+  // ---------- load ----------
+  async function load() {
+    if (!attemptId) { location.href = "/student.html"; return; }
+    const r = await fetch("/attempts/" + attemptId);
+    if (r.status === 401) { location.href = "/"; return; }
+    if (!r.ok) {
+      $("questions").append(el("p", "We couldn't find that exam attempt.", "err"));
+      $("submitBtn").style.display = "none";
+      return;
+    }
+    const d = await r.json();
+    if (d.status !== "IN_PROGRESS") return showDone(d.status);
+
+    for (const a of d.answers) {
+      answers[a.questionId] = a.response;
+      seqCounter = Math.max(seqCounter, a.seq);
+    }
+    questionList = d.questions;
+
+    d.questions.forEach((q, i) => {
+      const dot = el("button", String(i + 1), "dot");
+      dot.id = "dot" + i;
+      dot.onclick = () => $("q" + i).scrollIntoView({ behavior: "smooth", block: "start" });
+      $("nav").append(dot);
+
+      const card = el("div", undefined, "card q");
+      card.id = "q" + i;
+      const head = el("div", undefined, "qhead");
+      head.append(el("div", String(i + 1), "qnum"));
+      const textBox = el("div");
+      textBox.append(el("div", q.text, "qtext"));
+      const hint = (q.type === "MULTI_SELECT" ? "Pick all that apply" : "Pick one") +
+        " \u00B7 " + q.marks + (q.marks === 1 ? " mark" : " marks");
+      textBox.append(el("div", hint, "muted"));
+      head.append(textBox);
+      card.append(head);
+
+      const multi = q.type === "MULTI_SELECT";
+      for (const o of q.options) {
+        const label = el("label", undefined, "opt");
+        const input = document.createElement("input");
+        input.type = multi ? "checkbox" : "radio";
+        input.name = q.id;
+        input.value = o.id;
+        input.dataset.q = q.id;
+        input.checked = (answers[q.id] || []).includes(o.id);
+        input.addEventListener("change", () => onChange(q));
+        label.append(input, el("span", o.text));
+        card.append(label);
+      }
+      $("questions").append(card);
+    });
+
+    updateProgress();
+    setRemaining(d.remainingSeconds);
+    tickHandle = setInterval(tick, 500);
+    tick();
+    setInterval(resync, 30000);
+    setStatus("Your answers save automatically");
+  }
+  load();
+</script>
+</body>
+</html>

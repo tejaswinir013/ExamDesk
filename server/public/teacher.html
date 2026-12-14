@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ExamDesk - Teacher</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  .hello h1 { font-size: 30px; margin-bottom: 2px; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 38px 0 12px; }
+  .section-head h2 { margin: 0; font-size: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .course { margin: 0; padding: 18px; }
+  .course h3 { font-size: 17px; margin-bottom: 10px; }
+  .code {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    background: var(--soft); border-radius: 10px; padding: 8px 10px;
+    font-family: ui-monospace, Consolas, monospace; font-weight: 700; letter-spacing: 2px; color: var(--brand-dark);
+  }
+  .code button { font-size: 12px; padding: 4px 10px; border-radius: 8px; }
+  .inline { display: flex; gap: 8px; }
+  .inline input { flex: 1; }
+  .exam { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin: 10px 0; }
+  .exam h3 { font-size: 17px; margin: 0 0 2px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip-live { background: #dcfce7; color: #166534; }
+  .chip-draft { background: #fef3c7; color: #92400e; }
+  .btn-sm { padding: 8px 14px; font-size: 14px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .checks { display: flex; gap: 22px; flex-wrap: wrap; margin: 14px 0; }
+  .checks label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .empty { text-align: center; color: var(--muted); padding: 26px; border: 2px dashed var(--line); border-radius: 16px; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(20, 20, 45, 0.45); display: none;
+             align-items: flex-start; justify-content: center; overflow: auto; padding: 40px 16px; z-index: 20; }
+  .overlay.show { display: flex; }
+  .modal { background: #fff; border-radius: 20px; width: 100%; max-width: 740px; padding: 26px; }
+  .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 14px; }
+  .modal-head h2 { margin: 0; }
+  .x { background: var(--soft); border: none; width: 34px; height: 34px; border-radius: 50%; font-size: 18px; cursor: pointer; }
+
+  .optrow { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+  .optrow input[type=text] { flex: 1; }
+  .tick { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .tick input { accent-color: var(--brand); width: 18px; height: 18px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 6px 0 18px; }
+  .tile { background: var(--soft); border-radius: 14px; padding: 14px; text-align: center; }
+  .tile .num { font-size: 24px; font-weight: 800; color: var(--brand-dark); }
+  .tile .lab { font-size: 12px; color: var(--muted); }
+  .chart { display: flex; align-items: flex-end; gap: 12px; height: 150px; padding: 8px 4px 0; border-bottom: 1px solid var(--line); }
+  .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+  .col .bar { width: 100%; max-width: 70px; background: var(--brand); border-radius: 8px 8px 0 0; min-height: 3px; }
+  .col .n { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .labels { display: flex; gap: 12px; padding: 6px 4px 0; }
+  .labels span { flex: 1; text-align: center; font-size: 12px; color: var(--muted); }
+  .qrow { margin: 10px 0; }
+  .qrow .top { display: flex; justify-content: space-between; font-size: 14px; gap: 10px; }
+  .track { background: var(--soft); border-radius: 8px; height: 10px; margin-top: 4px; overflow: hidden; }
+  .fill { background: var(--brand); height: 100%; border-radius: 8px; }
+  .chip-flag { background: #fee2e2; color: #991b1b; }
+  .eventbox { background: var(--page); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 12px; font-size: 14px; white-space: pre-wrap; }
+  h4 { margin: 22px 0 8px; }
+
+  @media (max-width: 600px) { .two { grid-template-columns: 1fr; } .tiles { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/"><span class="mark">E</span>ExamDesk</a>
+    <div><span class="who" id="who"></span> &nbsp; <button class="btn btn-sm" onclick="logout()">Log out</button></div>
+  </div>
+</div>
+
+<div class="container">
+  <div class="hello">
+    <h1 id="hello">Hi there</h1>
+    <div class="muted">Set up a course, build an exam, and share the join code with your class.</div>
+  </div>
+
+  <!-- COURSES -->
+  <div class="section-head">
+    <h2>Your courses</h2>
+    <div class="inline">
+      <input type="text" id="courseName" placeholder="New course name" style="width:220px">
+      <button class="btn btn-primary btn-sm" onclick="createCourse()">+ Add</button>
+    </div>
+  </div>
+  <p class="msg" id="courseMsg"></p>
+  <div class="grid" id="courses"></div>
+
+  <!-- EXAMS -->
+  <div class="section-head">
+    <h2>Your exams</h2>
+    <button class="btn btn-primary btn-sm" onclick="toggleExamForm()">+ New exam</button>
+  </div>
+
+  <div class="card" id="examForm" style="display:none">
+    <h3>New exam</h3>
+    <div class="two">
+      <div>
+        <label class="field">Course</label>
+        <select id="examCourse"></select>
+      </div>
+      <div>
+        <label class="field">Exam title</label>
+        <input type="text" id="examTitle" placeholder="e.g. Midterm">
+      </div>
+      <div>
+        <label class="field">Duration (minutes)</label>
+        <input type="number" id="examDuration" min="1" max="600" value="30">
+      </div>
+      <div></div>
+      <div>
+        <label class="field">Opens at</label>
+        <input type="datetime-local" id="examOpens">
+      </div>
+      <div>
+        <label class="field">Closes at</label>
+        <input type="datetime-local" id="examCloses">
+      </div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="examShuffle"> Shuffle questions and options</label>
+      <label><input type="checkbox" id="examShow"> Let students see their score</label>
+    </div>
+    <button class="btn btn-primary" onclick="createExam()">Create draft</button>
+    <p class="msg" id="examMsg"></p>
+  </div>
+
+  <div id="exams"></div>
+</div>
+
+<!-- QUESTION MODAL -->
+<div class="overlay" id="qOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <div><h2>Add questions</h2><div class="muted" id="qTitle"></div></div>
+      <button class="x" onclick="closeModals()">&times;</button>
+    </div>
+    <label class="field">Question type</label>
+    <select id="qType" onchange="setupOptions()">
+      <option value="MCQ">Multiple choice (one correct answer)</option>
+      <option value="MULTI_SELECT">Multiple select (one or more correct)</option>
+      <option value="TRUE_FALSE">True / False</option>
+    </select>
+    <label class="field">Question</label>
+    <textarea id="qText" rows="2" placeholder="Type your question"></textarea>
+    <label class="field">Marks</label>
+    <input type="number" id="qMarks" value="1" min="1" style="width:100px">
+    <label class="field">Options (tick the correct ones)</label>
+    <label class="field">Explanation (optional, students see it after the exam closes)</label>
+    <textarea id="qExplain" rows="2" placeholder="Why is this the right answer?"></textarea>
+    <div id="qOptions"></div>
+    <p class="msg" id="qMsg"></p>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="addQuestion()">Add question</button>
+      <button class="btn" onclick="closeModals()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESULTS MODAL -->
+<div class="overlay" id="rOverlay">
+  <div class="modal">
+    <div class="modal-head">
+      <div><h2 id="rTitle"></h2><div class="muted">Results</div></div>
+      <button class="x" onclick="closeModals()">&times;</button>
+    </div>
+    <div id="rBody"></div>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  function el(tag, text, cls) {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  }
+  async function api(url, options) {
+    const res = await fetch(url, options);
+    if (res.status === 401) { location.href = "/"; throw new Error("Not logged in"); }
+    return { ok: res.ok, data: await res.json() };
+  }
+  const post = (url, body) => api(url, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
+  });
+  function say(id, text, good) { $(id).textContent = text; $(id).className = "msg " + (good ? "ok" : "err"); }
+  function problem(r) {
+    const first = r.data.issues && r.data.issues[0] ? " (" + r.data.issues[0].message + ")" : "";
+    return (r.data.error || "Something went wrong") + first;
+  }
+  async function logout() { await fetch("/auth/logout", { method: "POST" }); location.href = "/"; }
+  function localInput(d) {
+    const p = (n) => String(n).padStart(2, "0");
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  let currentExamId = null;
+  let addedCount = 0;
+  let hasCourses = false;
+
+  async function loadMe() {
+    const { data } = await api("/auth/me");
+    if (data.role !== "TEACHER") { location.href = "/"; return; }
+    $("who").textContent = data.email;
+    $("hello").textContent = "Hi, " + data.name.split(" ")[0] + " \uD83D\uDC4B";
+  }
+
+  // ---------- courses ----------
+  async function loadCourses() {
+    const { data } = await api("/courses");
+    hasCourses = data.length > 0;
+    const box = $("courses");
+    box.replaceChildren();
+    const select = $("examCourse");
+    select.replaceChildren();
+    if (!hasCourses) box.append(el("div", "No courses yet. Add one above to get a join code.", "empty"));
+    for (const c of data) {
+      const card = el("div", undefined, "card course");
+      card.append(el("h3", c.name));
+      const code = el("div", undefined, "code");
+      code.append(el("span", c.joinCode));
+      const copy = el("button", "Copy", "btn");
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(c.joinCode); copy.textContent = "Copied"; }
+        catch (e) { copy.textContent = c.joinCode; }
+        setTimeout(() => (copy.textContent = "Copy"), 1500);
+      };
+      code.append(copy);
+      card.append(code, el("div", "Students join with this code", "muted"));
+      box.append(card);
+      const opt = el("option", c.name);
+      opt.value = c.id;
+      select.append(opt);
+    }
+  }
+
+  async function createCourse() {
+    const name = $("courseName").value.trim();
+    if (!name) return;
+    const r = await post("/courses", { name });
+    if (!r.ok) return say("courseMsg", problem(r));
+    say("courseMsg", "Created! Share the code " + r.data.joinCode + " with your students.", true);
+    $("courseName").value = "";
+    loadCourses();
+  }
+
+  // ---------- exams ----------
+  function toggleExamForm() {
+    const f = $("examForm");
+    const show = f.style.display === "none";
+    f.style.display = show ? "block" : "none";
+    if (show) {
+      if (!$("examOpens").value) $("examOpens").value = localInput(new Date());
+      if (!$("examCloses").value) $("examCloses").value = localInput(new Date(Date.now() + 86400000));
+      $("examMsg").textContent = "";
+    }
+  }
+
+  async function createExam() {
+    if (!hasCourses) return say("examMsg", "Create a course first");
+    if (!$("examOpens").value || !$("examCloses").value) return say("examMsg", "Pick open and close times");
+    const r = await post("/exams", {
+      courseId: $("examCourse").value,
+      title: $("examTitle").value.trim(),
+      durationMinutes: Number($("examDuration").value),
+      opensAt: new Date($("examOpens").value).toISOString(),
+      closesAt: new Date($("examCloses").value).toISOString(),
+      shuffle: $("examShuffle").checked,
+      showResults: $("examShow").checked,
+    });
+    if (!r.ok) return say("examMsg", problem(r));
+    $("examTitle").value = "";
+    $("examForm").style.display = "none";
+    loadExams();
+    openQuestions({ id: r.data.id, title: r.data.title });
+  }
+
+  async function loadExams() {
+    const { data } = await api("/exams");
+    const box = $("exams");
+    box.replaceChildren();
+    if (data.length === 0) box.append(el("div", "No exams yet. Click \u201C+ New exam\u201D to make one.", "empty"));
+    for (const x of data) {
+      const card = el("div", undefined, "card exam");
+      const info = el("div");
+      const title = el("h3", x.title + " ");
+      title.append(el("span", x.status === "PUBLISHED" ? "Live" : "Draft",
+        "chip " + (x.status === "PUBLISHED" ? "chip-live" : "chip-draft")));
+      info.append(title);
+      info.append(el("div", x.course.name + " \u00B7 " + x.durationMinutes + " min \u00B7 closes " +
+        new Date(x.closesAt).toLocaleDateString(), "muted"));
+      const actions = el("div", undefined, "actions");
+      if (x.status === "DRAFT") {
+        const add = el("button", "Add questions", "btn btn-sm");
+        add.onclick = () => openQuestions(x);
+        const pub = el("button", "Publish", "btn btn-primary btn-sm");
+        pub.onclick = () => publishExam(x.id);
+        actions.append(add, pub);
+      }
+      const res = el("button", "Results", "btn btn-sm");
+      res.onclick = () => openResults(x);
+      actions.append(res);
+      card.append(info, actions);
+      box.append(card);
+    }
+  }
+
+  async function publishExam(id) {
+    if (!confirm("Publish this exam? Questions can't be edited afterwards.")) return;
+    const r = await post("/exams/" + id + "/publish");
+    if (!r.ok) return alert(problem(r));
+    loadExams();
+  }
+
+  function closeModals() {
+    $("qOverlay").classList.remove("show");
+    $("rOverlay").classList.remove("show");
+    loadExams();
+  }
+
+  // ---------- questions ----------
+  function setupOptions() {
+    const type = $("qType").value;
+    const box = $("qOptions");
+    box.replaceChildren();
+    const count = type === "TRUE_FALSE" ? 2 : 4;
+    for (let i = 0; i < count; i++) {
+      const row = el("div", undefined, "optrow");
+      const text = document.createElement("input");
+      text.type = "text";
+      text.placeholder = "Option " + (i + 1);
+      if (type === "TRUE_FALSE") { text.value = i === 0 ? "True" : "False"; text.readOnly = true; }
+      const tick = el("label", undefined, "tick");
+      const box2 = document.createElement("input");
+      box2.type = "checkbox";
+      box2.onchange = () => {
+        if (box2.checked && $("qType").value !== "MULTI_SELECT") {
+          for (const other of box.querySelectorAll("input[type=checkbox]")) if (other !== box2) other.checked = false;
+        }
+      };
+      tick.append(box2, "Correct");
+      row.append(text, tick);
+      box.append(row);
+    }
+  }
+
+  function openQuestions(exam) {
+    currentExamId = exam.id;
+    addedCount = 0;
+    $("qTitle").textContent = exam.title;
+    $("qText").value = "";
+    $("qMarks").value = 1;
+    $("qExplain").value = "";
+    $("qMsg").textContent = "";
+    setupOptions();
+    $("qOverlay").classList.add("show");
+  }
+
+  async function addQuestion() {
+    const options = [];
+    for (const row of $("qOptions").children) {
+      const text = row.querySelector("input[type=text]").value.trim();
+      if (text) options.push({ text, isCorrect: row.querySelector("input[type=checkbox]").checked });
+    }
+    const r = await post("/exams/" + currentExamId + "/questions", {
+      type: $("qType").value,
+      text: $("qText").value.trim(),
+      marks: Number($("qMarks").value) || 1,
+      explanation: $("qExplain").value.trim() || undefined,
+      options,
+    });
+    if (!r.ok) return say("qMsg", problem(r));
+    addedCount++;
+    say("qMsg", addedCount + (addedCount === 1 ? " question" : " questions") + " added. Add another or click Done.", true);
+    $("qText").value = "";
+    $("qExplain").value = "";
+    setupOptions();
+  }
+
+  // ---------- results ----------
+  function tile(num, label) {
+    const t = el("div", undefined, "tile");
+    t.append(el("div", String(num), "num"), el("div", label, "lab"));
+    return t;
+  }
+
+  async function openResults(exam) {
+    $("rTitle").textContent = exam.title;
+    const body = $("rBody");
+    body.replaceChildren(el("p", "Loading...", "muted"));
+    $("rOverlay").classList.add("show");
+
+    const r = await api("/exams/" + exam.id + "/results");
+    body.replaceChildren();
+    if (!r.ok) { body.append(el("p", problem(r), "err")); return; }
+    const d = r.data;
+    if (d.stats.submissions === 0) {
+      body.append(el("div", "No submissions yet. Results show up here once students finish.", "empty"));
+      return;
+    }
+
+    const tiles = el("div", undefined, "tiles");
+    tiles.append(
+      tile(d.stats.submissions, "Submissions"),
+      tile(d.stats.average.toFixed(1) + " / " + d.stats.totalMarks, "Average"),
+      tile(d.stats.highest, "Highest"),
+      tile(d.stats.lowest, "Lowest")
+    );
+    body.append(tiles);
+
+    body.append(el("h4", "Score distribution"));
+    const max = Math.max(...d.distribution.counts, 1);
+    const chart = el("div", undefined, "chart");
+    d.distribution.counts.forEach((n) => {
+      const col = el("div", undefined, "col");
+      col.append(el("div", String(n), "n"));
+      const bar = el("div", undefined, "bar");
+      bar.style.height = (n / max) * 100 + "px";
+      col.append(bar);
+      chart.append(col);
+    });
+    body.append(chart);
+    const labels = el("div", undefined, "labels");
+    d.distribution.buckets.forEach((b) => labels.append(el("span", b)));
+    body.append(labels);
+
+    body.append(el("h4", "How each question went"));
+    for (const q of d.questionStats) {
+      const row = el("div", undefined, "qrow");
+      const top = el("div", undefined, "top");
+      top.append(el("span", q.text), el("strong", q.percentCorrect + "%"));
+      const track = el("div", undefined, "track");
+      const fill = el("div", undefined, "fill");
+      fill.style.width = q.percentCorrect + "%";
+      track.append(fill);
+      row.append(top, track);
+      body.append(row);
+    }
+
+    body.append(el("h4", "Students"));
+    const wrap = el("div");
+    wrap.style.overflowX = "auto";
+    const table = el("table");
+    const head = el("tr");
+    for (const h of ["Student", "Score", "Submitted", "", ""]) head.append(el("th", h));
+    table.append(head);
+    for (const row of d.rows) {
+      const tr = el("tr");
+      const who = el("td", row.student.name);
+      who.append(el("div", row.student.email, "muted"));
+      tr.append(who);
+      tr.append(el("td", row.score + " / " + d.stats.totalMarks));
+      tr.append(el("td", row.status === "AUTO_SUBMITTED" ? "Auto (time ran out)" : "By student"));
+      const flag = el("td");
+      if (row.flagged) flag.append(el("span", "Flagged", "chip chip-flag"));
+      tr.append(flag);
+      const act = el("td");
+      const btn = el("button", "Activity", "btn btn-sm");
+      btn.onclick = () => showEvents(row.attemptId, row.student.name);
+      act.append(btn);
+      tr.append(act);
+      table.append(tr);
+    }
+    wrap.append(table);
+    body.append(wrap);
+    const box = el("div", undefined, "eventbox");
+    box.id = "events";
+    box.style.display = "none";
+    body.append(box);
+  }
+
+  async function showEvents(attemptId, name) {
+    const r = await api("/attempts/" + attemptId + "/events");
+    const out = $("events");
+    out.style.display = "block";
+    if (!r.ok) { out.textContent = problem(r); return; }
+    const lines = r.data.events.map((e) => new Date(e.receivedAt).toLocaleTimeString() + "   " + e.type.replace("_", " ").toLowerCase());
+    out.textContent = name + ": " + r.data.events.length + " activity events\n" +
+      (lines.length ? lines.join("\n") : "Nothing unusual recorded.");
+  }
+
+  setupOptions();
+  loadMe().then(() => { loadCourses(); loadExams(); });
+</script>
+</body>
+</html>

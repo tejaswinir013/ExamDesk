@@ -1,0 +1,165 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum ExamStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum QuestionType {
+  MCQ
+  MULTI_SELECT
+  TRUE_FALSE
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  AUTO_SUBMITTED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  courses     Course[]
+  enrollments Enrollment[]
+  attempts    Attempt[]
+
+  @@map("users")
+}
+
+model Course {
+  id        String   @id @default(uuid())
+  teacherId String   @map("teacher_id")
+  name      String
+  joinCode  String   @unique @map("join_code")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  teacher     User         @relation(fields: [teacherId], references: [id])
+  enrollments Enrollment[]
+  exams       Exam[]
+
+  @@map("courses")
+}
+
+model Enrollment {
+  courseId  String @map("course_id")
+  studentId String @map("student_id")
+
+  course  Course @relation(fields: [courseId], references: [id])
+  student User   @relation(fields: [studentId], references: [id])
+
+  @@id([courseId, studentId])
+  @@map("enrollments")
+}
+
+model Exam {
+  id              String     @id @default(uuid())
+  courseId        String     @map("course_id")
+  title           String
+  durationMinutes Int        @map("duration_minutes")
+  opensAt         DateTime   @map("opens_at")
+  closesAt        DateTime   @map("closes_at")
+  shuffle         Boolean    @default(false)
+  status          ExamStatus @default(DRAFT)
+  showResults     Boolean    @default(false) @map("show_results")
+
+  course    Course     @relation(fields: [courseId], references: [id])
+  questions Question[]
+  attempts  Attempt[]
+
+  @@map("exams")
+}
+
+model Question {
+  id       String       @id @default(uuid())
+  examId   String       @map("exam_id")
+  type     QuestionType
+  text     String
+  marks    Int          @default(1)
+  position Int
+  explanation String?
+
+  exam    Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  options Option[]
+  answers Answer[]
+
+  @@map("questions")
+}
+
+model Option {
+  id         String  @id @default(uuid())
+  questionId String  @map("question_id")
+  text       String
+  isCorrect  Boolean @default(false) @map("is_correct")
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@map("options")
+}
+
+model Attempt {
+  id          String        @id @default(uuid())
+  examId      String        @map("exam_id")
+  studentId   String        @map("student_id")
+  status      AttemptStatus @default(IN_PROGRESS)
+  startedAt   DateTime      @default(now()) @map("started_at")
+  deadlineAt  DateTime      @map("deadline_at")
+  submittedAt DateTime?     @map("submitted_at")
+  score       Float?
+  shuffleSeed Int           @map("shuffle_seed")
+
+  exam    Exam           @relation(fields: [examId], references: [id])
+  student User           @relation(fields: [studentId], references: [id])
+  answers Answer[]
+  events  ProctorEvent[]
+
+  @@unique([examId, studentId])
+  @@index([status, deadlineAt])
+  @@map("attempts")
+}
+
+model Answer {
+  attemptId  String   @map("attempt_id")
+  questionId String   @map("question_id")
+  response   Json
+  seq        Int
+  savedAt    DateTime @default(now()) @map("saved_at")
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([attemptId, questionId])
+  @@map("answers")
+}
+
+model ProctorEvent {
+  id         String   @id @default(uuid())
+  attemptId  String   @map("attempt_id")
+  type       String
+  occurredAt DateTime @map("occurred_at")
+  receivedAt DateTime @default(now()) @map("received_at")
+  meta       Json?
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([attemptId, receivedAt])
+  @@map("proctor_events")
+}
